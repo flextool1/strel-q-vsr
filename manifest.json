@@ -1,0 +1,22 @@
+{
+ "name": "STREL-Q VSR Certificate Generator",
+ "short_name": "STREL-Q VSR",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#015778",
+ "theme_color": "#015778",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

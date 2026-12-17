@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#015778"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>FlexTool VSR Certificate Generator</title>
 <meta name="claude:search" content="A certificate generator for Vibratory Stress Relieving (VSR) jobs. Pick a client from a password-protected client master, fill in job, pre- and post-treatment data, see a live A4 certificate preview and download it as a PDF. Includes a register of issued certificates. Teal and gold business-tool look.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -144,6 +145,7 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
     <button class="tab" role="tab" data-tab="clients" aria-selected="false">Client Master</button>
     <button class="tab" role="tab" data-tab="reg" aria-selected="false">Register</button>
     <button class="tab" role="tab" data-tab="dash" aria-selected="false">Dashboard</button>
+    <button class="tab" role="tab" data-tab="more" aria-selected="false">Tools</button>
   </div>
   <div class="sp"></div>
   <div class="who"><span class="nm"><b id="whoName"></b> <span id="whoRole"></span></span><button id="acctBtn" type="button">Account</button><button id="lockBtn" type="button">Sign out</button></div><span id="lockTxt" hidden></span>
@@ -337,6 +339,14 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
 <!-- REGISTER -->
 <section id="p-dash" class="hide"><div class="card"><h2>Dashboard</h2><p class="sub">Based on issued certificates (superseded and withdrawn ones are left out).</p><div id="dashBody"></div></div></section>
 
+<section id="p-more" class="hide">
+ <div class="card"><h2>Monthly report</h2><p class="sub">Download all certificates issued in a month as a spreadsheet (CSV, opens in Excel).</p>
+  <div class="bar"><input id="mrMonth" type="month" aria-label="Month"><button class="btn" id="mrGo" type="button">Download report</button><span class="msg" id="mrMsg"></span></div></div>
+ <div class="card"><h2>VSR machine calibration</h2><p class="sub">One record per calibration. Machines due within 30 days or overdue are flagged here and on the Dashboard.</p>
+  <div class="bar"><input id="cbMachine" placeholder="Machine (e.g. STREL-Q VSR-AF #3)" aria-label="Machine"><input id="cbDate" type="date" aria-label="Calibrated on"><input id="cbDue" type="date" aria-label="Next due"><input id="cbBy" placeholder="Calibrated by / lab" aria-label="Calibrated by"><button class="btn" id="cbAdd" type="button">Add record</button></div>
+  <div class="msg" id="cbMsg"></div><div id="cbList"></div></div>
+ <div class="card"><h2>Activity log</h2><p class="sub">Sign-ins, issues, withdrawals and calibration entries, newest first. Entries are only ever added from this app, never edited. Visible to admin.</p><div id="actList"></div></div>
+</section>
 <section id="p-reg" class="hide">
  <div class="card" id="sgCard" style="margin-bottom:16px">
   <h2>Signatory</h2><p class="sub">Applied to certificates when they are issued, then locked. Needs the editing password to change.</p>
@@ -2474,7 +2484,7 @@ const idOf=s=>String(s).trim().replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,""
 
 /* ---- tabs ---- */
 function showTab(t){document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
-["gen","clients","reg","dash"].forEach(k=>$("#p-"+k).classList.toggle("hide",k!==t));if(t==="gen")fit();if(t==="dash")renderDash()}
+["gen","clients","reg","dash","more"].forEach(k=>$("#p-"+k).classList.toggle("hide",k!==t));if(t==="gen")fit();if(t==="dash")renderDash();if(t==="more")renderMore()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 /* ---- engineer login ---- */
@@ -2507,7 +2517,7 @@ let fails=0;
 $("#lgForm").onsubmit=async e=>{e.preventDefault();const u=USERS.find(x=>x.id===$("#lgUser").value);if(!u)return;
  if(fails>=3){$("#lgMsg").textContent="Too many attempts — wait a few seconds.";return}
  const h=await uHash(u.id,$("#lgPw").value);
- if(h===u.h){fails=0;$("#lgMsg").textContent="";curUser=u;myId=u.name;setLock(true);bump()}
+ if(h===u.h){fails=0;$("#lgMsg").textContent="";curUser=u;myId=u.name;setLock(true);bump();logAct("Signed in","")}
  else{fails++;$("#lgMsg").textContent="Wrong password.";$("#lgPw").value="";if(fails>=3)setTimeout(()=>{fails=0;$("#lgMsg").textContent=""},Math.min(30,fails*5)*1000)}};
 /* re-enter own password for sensitive steps (Issue) */
 function askPw(after){pendingAfterUnlock=after||null;$("#pwMsg").textContent="";$("#pwIn").value="";$("#pwScrim").hidden=false;const t=document.querySelector("#pwScrim h3");if(t&&curUser)t.textContent="Confirm password — "+curUser.name;setTimeout(()=>$("#pwIn").focus(),30)}
@@ -2548,8 +2558,37 @@ async function initDb(){
  db.collection("clients").onSnapshot(s=>{clearTimeout(t);clients=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));renderClients();fillList()},e=>console.error(e));
  db.doc("settings/app").onSnapshot(x=>{settingsObj=x.exists?x.data():{};mergeUsers(settingsObj.users);setTimeout(()=>window.__settingsReady&&window.__settingsReady(),0);const v=settingsObj.publicUrl||"";if(v!==pubUrl){pubUrl=v;qrKey="";scheduleQr()}$("#pubUrl").value=pubUrl;settingsUI()},e=>{});
  db.collection("reminders").onSnapshot(x=>{reminders={};x.docs.forEach(d=>reminders[d.id]=d.data());if(!$("#p-dash").classList.contains("hide"))renderDash()},e=>{});
- db.collection("certs").onSnapshot(s=>{certs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));renderReg();autoNo();if(!$("#p-dash").classList.contains("hide"))renderDash()},e=>console.error(e));
+ db.collection("calib").onSnapshot(x=>{calib=x.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.date||"").localeCompare(a.date||""));if(!$("#p-more").classList.contains("hide"))renderMore();if(!$("#p-dash").classList.contains("hide"))renderDash()},e=>{});
+  db.collection("activity").onSnapshot(x=>{acts=x.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.at||"").localeCompare(a.at||""));if(!$("#p-more").classList.contains("hide"))renderMore()},e=>{});
+  db.collection("certs").onSnapshot(s=>{certs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.issuedAt||"").localeCompare(a.issuedAt||""));renderReg();autoNo();if(!$("#p-dash").classList.contains("hide"))renderDash()},e=>console.error(e));
 }
+let calib=[],acts=[];
+function logAct(act,note){try{if(!db)return;const at=new Date().toISOString();db.doc("activity/"+at.replace(/[^0-9]/g,"")+Math.random().toString(36).slice(2,6)).set({at,by:myId||"",act,note:note||""}).catch(()=>{})}catch(e){}}
+function renderMore(){
+ const adm=curUser&&curUser.role==="admin";
+ const L=$("#cbList");L.textContent="";const latest={};calib.forEach(c=>{const k=(c.machine||"").trim().toLowerCase();if(k&&!latest[k])latest[k]=c});
+ const rows=Object.values(latest).sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
+ if(!rows.length)L.append(el("div",{class:"empty",text:"No calibration records yet."}));
+ else{const t=el("table",{class:"list"});t.append(el("thead",null,el("tr",null,...["Machine","Calibrated","Next due","By","Status"].map(x=>el("th",{text:x})))));const tb=el("tbody");
+  rows.forEach(c=>{const d=c.due?Math.ceil((Date.parse(c.due)-Date.now())/864e5):null;const st=d===null?"—":d<0?"Overdue "+(-d)+" d":d<=30?"Due in "+d+" d":"OK";const tg=el("span",{class:"tag",text:st});if(d!==null&&d<=30)tg.style.color="#b3261e";
+   tb.append(el("tr",null,el("td",{text:c.machine}),el("td",{text:c.date||"—"}),el("td",{text:c.due||"—"}),el("td",{text:c.by||"—"}),el("td",null,tg)))});t.append(tb);L.append(t)}
+ const A=$("#actList");A.textContent="";
+ if(!adm){A.append(el("div",{class:"empty",text:"Sign in as admin to view the activity log."}));return}
+ if(!acts.length){A.append(el("div",{class:"empty",text:"No activity yet."}));return}
+ const t=el("table",{class:"list"});t.append(el("thead",null,el("tr",null,...["When","Who","Action","Details"].map(x=>el("th",{text:x})))));const tb=el("tbody");
+ acts.slice(0,200).forEach(a=>tb.append(el("tr",null,el("td",{text:new Date(a.at).toLocaleString("en-IN")}),el("td",{text:a.by}),el("td",{text:a.act}),el("td",{text:a.note}))));t.append(tb);A.append(t)}
+$("#cbAdd").onclick=async()=>{const m=$("#cbMachine").value.trim(),mg=$("#cbMsg");
+ if(!curUser){mg.textContent="Sign in first.";mg.className="msg err";return}
+ if(!m||!$("#cbDate").value){mg.textContent="Enter the machine and calibration date.";mg.className="msg err";return}
+ try{const id="cb"+Date.now().toString(36);await putDoc("calib/"+id,{machine:m,date:$("#cbDate").value,due:$("#cbDue").value,by:$("#cbBy").value.trim(),addedBy:myId||"",at:new Date().toISOString()});
+  logAct("Calibration recorded",m);["cbMachine","cbDate","cbDue","cbBy"].forEach(i=>$("#"+i).value="");mg.textContent="Saved.";mg.className="msg ok"}catch(e){mg.textContent=(e&&e.message)||"Could not save.";mg.className="msg err"}};
+$("#mrMonth").value=new Date().toISOString().slice(0,7);
+$("#mrGo").onclick=()=>{const mo=$("#mrMonth").value,mg=$("#mrMsg");if(!mo){mg.textContent="Choose a month.";return}
+ const rows=certs.filter(c=>c.status!=="draft"&&(c.issueDate||"").startsWith(mo));
+ if(!rows.length){mg.textContent="No issued certificates in that month.";mg.className="msg err";return}
+ const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+ const csv="\ufeff"+["Certificate No","Issue date","Client","Job No","Weight (kg)","Machine","Invoice","Status","Certified by"].map(q).join(",")+"\r\n"+rows.map(c=>[c.certNo,c.issueDate,c.client,c.jobNo,c.weight,c.machine,c.invoiceNo,c.status,(c.certifier&&c.certifier.name)||""].map(q).join(",")).join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="VSR_Report_"+mo+".csv";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);mg.textContent=rows.length+" certificate(s) downloaded.";mg.className="msg ok";logAct("Monthly report",mo)};
 async function putDoc(path,obj){if(!db)return false;await db.doc(path).set(obj);return true}
 async function delDoc(path){if(db)await db.doc(path).delete()}
 
@@ -2759,7 +2798,7 @@ function issueFlow(){const d=collect();
  if(!d.cname){msg("Enter the name of the person certifying (Issued by).","err");return}
  confirmDlg("Issue certificate?",d.certNo+" (invoice "+d.invoiceNo+") will be locked and added to the public verification record. Later changes need a new revision.",async()=>{
   const prev={...meta,log:meta.log.slice(),sent:meta.sent.slice()};if(!$("#f_cdes").value.trim())$("#f_cdes").value="Authorised Signatory";$("#f_issue").value=today();
-  meta.status="issued";meta.certifier={name:d.cname,desig:$("#f_cdes").value.trim(),date:today()};meta.sigId=settingsObj.sigId||"";addLog("Issued","Certified by "+d.cname);
+  meta.status="issued";meta.certifier={name:d.cname,desig:$("#f_cdes").value.trim(),date:today()};meta.sigId=settingsObj.sigId||"";addLog("Issued","Certified by "+d.cname);logAct("Issued certificate",d.certNo+" — "+d.client);
   const r=await saveCert({force:true});if(!r){meta=prev;updatePreview();return}
   if(meta.supersedes)await supersedeOld(meta.supersedes,r.certNo);
   msg("Issued "+r.certNo+". Filing the PDF in Google Drive…","ok");updatePreview();renderReg();filePdf(r.client||d.client)},"Issue")}
@@ -2768,7 +2807,7 @@ async function filePdf(client){window.__toDrive={client};window.__driveLast="";t
 async function supersedeOld(oldNo,newNo){const o=certs.find(x=>x.certNo===oldNo);if(!o||o.status==="superseded")return;
  const lg=(o.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Superseded by "+newNo,note:""}]);
  const nd=await saveDoc(o,{status:"superseded",supersededBy:newNo,log:lg});try{if(db)await putDoc("verify/"+o.id,verifyRec({...nd,status:"superseded",supersededBy:newNo}))}catch(e){}}
-async function withdrawCert(c){const lg=(c.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Withdrawn",note:""}]);const nd=await saveDoc(c,{status:"withdrawn",log:lg});try{if(db)await putDoc("verify/"+c.id,verifyRec({...nd,status:"withdrawn"}))}catch(e){}}
+async function withdrawCert(c){logAct("Withdrew certificate",c.certNo);const lg=(c.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Withdrawn",note:""}]);const nd=await saveDoc(c,{status:"withdrawn",log:lg});try{if(db)await putDoc("verify/"+c.id,verifyRec({...nd,status:"withdrawn"}))}catch(e){}}
 
 /* revisions */
 $("#btnRevise").onclick=()=>guard(()=>{const c=certs.find(x=>x.id===idOf($("#f_no").value));if(c)openRevise(c)});
@@ -2997,6 +3036,11 @@ async function makePdf(save){
  }catch(e){msg(e&&e.code==="declined"?"Download cancelled.":(e&&e.message)||"Could not create the PDF.",e&&e.code==="declined"?"":"err")}
  btn.disabled=false}
 
+/* ---- dashboard: calibration due ---- */
+const _rd2=renderDash;renderDash=function(){_rd2();try{const latest={};calib.forEach(c=>{const k=(c.machine||"").trim().toLowerCase();if(k&&!latest[k])latest[k]=c});
+ const due=Object.values(latest).filter(c=>c.due&&Date.parse(c.due)-Date.now()<=30*864e5);if(!due.length)return;
+ const card=el("div",{class:"card",style:"margin-top:14px"},el("h3",{text:"Calibration due or overdue",style:"margin:0 0 8px"}));
+ due.forEach(c=>card.append(el("div",{style:"padding:5px 0;border-bottom:1px solid var(--line)",text:c.machine+" — due "+c.due})));$("#dashBody").append(card)}catch(e){console.error(e)}};
 /* ---- admin: drafts awaiting issue ---- */
 const _rd=renderDash;renderDash=function(){_rd();try{const box=$("#dashBody"),dr=certs.filter(c=>c.status==="draft");if(!dr.length)return;
  const card=el("div",{class:"card",style:"margin-top:14px"},el("h3",{text:"Drafts awaiting issue ("+dr.length+")",style:"margin:0 0 8px"}));
@@ -3007,6 +3051,7 @@ const _rd=renderDash;renderDash=function(){_rd();try{const box=$("#dashBody"),dr
 rowsUI("pre");rowsUI("post");renderGraphs();$("#f_issue").value=today();$("#f_date").value=today();autoNo();renderClients();renderReg();updatePreview();
 setTimeout(fit,50);if(document.fonts)document.fonts.ready.then(fit);
 route();
+try{if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js")}catch(e){}
 })();
 </script>
 </body>
