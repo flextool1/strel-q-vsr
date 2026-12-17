@@ -47,6 +47,8 @@ textarea{resize:vertical;min-height:60px}
 .btn.sm{padding:5px 10px;font-size:12.5px}
 .btn:disabled{opacity:.5;cursor:default}
 .msg{font-size:13px;min-height:18px;margin-top:8px}.msg.err{color:var(--danger)}.msg.ok{color:var(--ok)}
+.jstab{display:none}@media (max-width:760px){.jstab{display:inline-block}}
+body.jobsheet #stage,body.jobsheet #btnPdf{display:none!important}
 .gen{display:grid;grid-template-columns:minmax(320px,430px) 1fr;gap:18px;align-items:start}
 @media (max-width:900px){.gen{grid-template-columns:1fr}}
 .sec{font-family:"Crimson Text",serif;font-weight:700;font-size:16px;color:var(--teal);margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -142,6 +144,7 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
   <h1>VSR CERTIFICATE GENERATOR</h1>
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" data-tab="gen" aria-selected="true">Generate</button>
+    <button class="tab jstab" role="tab" data-tab="js" aria-selected="false">Job sheet</button>
     <button class="tab" role="tab" data-tab="clients" aria-selected="false">Client Master</button>
     <button class="tab" role="tab" data-tab="reg" aria-selected="false">Register</button>
     <button class="tab" role="tab" data-tab="dash" aria-selected="false">Dashboard</button>
@@ -154,6 +157,7 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
 
 <main>
 <!-- GENERATE -->
+<div id="syncBar" class="msg" style="display:none;position:sticky;top:0;z-index:5;text-align:center" role="status"></div>
 <section id="p-gen">
  <div class="gen">
   <div class="card">
@@ -203,12 +207,17 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
    <label class="chk"><input type="checkbox" id="g_enh" checked> Enhance scan (sharper contrast)</label>
    <div class="gl" id="gList"></div>
    <div class="msg" id="gMsg" role="status"></div>
+   <p class="sub" style="margin:14px 0 6px"><b>Job photos</b> — optional. Before and after photos print on page 2 with the job number.</p>
+   <div class="bar"><button class="btn ghost sm" id="phB" type="button">📷 Before photo</button><button class="btn ghost sm" id="phA" type="button">📷 After photo</button></div>
+   <input type="file" id="phFile" accept="image/*" capture="environment" class="hide">
+   <div class="gl" id="phList"></div>
 
    </fieldset>
    <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
      <button class="btn" id="btnIssue" type="button">Issue certificate</button>
      <button class="btn ghost" id="btnPdf" type="button">Download PDF</button>
      <button class="btn ghost" id="btnSave" type="button">Save draft</button>
+     <button class="btn ghost hide" id="btnReq" type="button">Request admin approval</button>
      <button class="btn ghost hide" id="btnRevise" type="button">Reissue as revision</button>
      <button class="btn ghost hide" id="btnHist" type="button">History</button>
      <button class="btn ghost" id="btnNew" type="button">New</button>
@@ -295,6 +304,8 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
 
 <style>
 .cert .g2h{margin:14px 59px 0;display:grid;grid-template-columns:1.3fr 1.7fr .9fr .9fr;gap:16px}
+.cert .prow{flex:none;height:215px;margin:0 59px 12px;display:flex;gap:12px}
+.cert .prow .gbox{flex:1;min-width:0}
 .cert .gwrap{flex:1;min-height:0;margin:16px 59px 14px;display:flex;flex-direction:column;gap:12px}
 .cert .gbox{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid #c9d3d9;border-radius:4px;padding:8px;background:#fff}
 .cert .gbox .gc{font-size:11px;font-weight:600;color:#015778;letter-spacing:.04em;margin-bottom:6px;text-transform:uppercase;flex:none}
@@ -318,6 +329,7 @@ body.loggedout .top,body.loggedout main,body.loggedout .banner{display:none}
  </div>
  <div class="cs" id="w_comps" style="margin-top:14px;display:none"><h3>Components Treated</h3><table class="cmp2"><colgroup><col class="c0"><col style="width:260px"><col style="width:170px"><col style="width:80px"><col></colgroup><thead><tr><th>Sr. No.</th><th>Component</th><th>Material</th><th>Qty</th><th>Weight (Kg)</th></tr></thead><tbody id="v_comps2"></tbody></table></div>
  <div class="gwrap" id="v_graphs"></div>
+ <div class="prow" id="v_photos" style="display:none"></div>
  <div class="cb2">FlexTool Equipment Pvt Ltd &nbsp;•&nbsp; STREL-Q™ Vibratory Stress Relieving &nbsp;•&nbsp; www.flextool.co</div>
 </div>
 </div></div></div>
@@ -2483,7 +2495,7 @@ const fyOf=v=>{const d=new Date(v||today());let y=d.getFullYear(),mo=d.getMonth(
 const idOf=s=>String(s).trim().replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase()||"x";
 
 /* ---- tabs ---- */
-function showTab(t){document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
+function showTab(t){document.body.classList.toggle("jobsheet",t==="js");if(t==="js")t="gen";document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
 ["gen","clients","reg","dash","more"].forEach(k=>$("#p-"+k).classList.toggle("hide",k!==t));if(t==="gen")fit();if(t==="dash")renderDash();if(t==="more")renderMore()}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
@@ -2603,8 +2615,9 @@ function renderClients(){
   const act=el("td",{class:"act"});
   const use=el("button",{class:"btn ghost sm",type:"button",text:"Use"});use.onclick=()=>{$("#f_client").value=c.name;showTab("gen");updatePreview()};
   const ed=el("button",{class:"btn ghost sm",type:"button",text:unlocked?"Edit":"Edit 🔒"});ed.onclick=()=>guard(()=>openClient(c));
-  const dl=el("button",{class:"btn danger sm",type:"button",text:"Delete"});dl.onclick=()=>guard(()=>confirmDlg("Delete client?",c.name+" will be removed from the client master. Issued certificates are not affected.",async()=>{await delDoc("clients/"+c.id);if(!db){clients=clients.filter(x=>x.id!==c.id);renderClients();fillList()}}));
-  act.append(use," ",ed," ",dl);
+  const pt=el("button",{class:"btn ghost sm",type:"button",text:"Portal link"});pt.onclick=()=>guard(()=>portalLink(c));
+   const dl=el("button",{class:"btn danger sm",type:"button",text:"Delete"});dl.onclick=()=>guard(()=>confirmDlg("Delete client?",c.name+" will be removed from the client master. Issued certificates are not affected.",async()=>{await delDoc("clients/"+c.id);if(!db){clients=clients.filter(x=>x.id!==c.id);renderClients();fillList()}}));
+  act.append(use," ",ed," ",pt," ",dl);
   tb.append(el("tr",null,el("td",null,el("strong",{text:c.name}),el("div",{class:"sub",style:"margin:2px 0 0",text:c.address||""})),el("td",{text:c.person||""}),el("td",null,el("div",{text:c.phone||""}),el("div",{class:"sub",style:"margin:0",text:c.email||""})),el("td",{text:c.gst||""}),act))});
  t.append(tb);box.append(t)}
 $("#clSearch").oninput=renderClients;
@@ -2627,16 +2640,17 @@ function rowsUI(kind){const arr=kind==="pre"?pre:post,body=$("#"+kind+"Body");bo
 document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const a=b.dataset.add==="pre"?pre:post;if(a.length<MAXR){a.push({});rowsUI(b.dataset.add);updatePreview()}});
 document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const a=b.dataset.del==="pre"?pre:post;if(a.length>1){a.pop();rowsUI(b.dataset.del);updatePreview()}});
 ["f_no","f_issue","f_client","f_job","f_date","f_wt","f_mc","f_wit","f_rem","f_inv","f_cname","f_cdes"].forEach(id=>{$("#"+id).addEventListener("input",()=>{if(id==="f_rem"){remAuto=false;setRemState()}if(id==="f_no")noTouched=true;if(id==="f_issue"&&!noTouched)autoNo();updatePreview()})});
+$("#f_job").addEventListener("input",()=>{if(typeof renderPhotos==="function"&&photos.length)renderPhotos()});
 let noTouched=false;
 let savingNo=false;function autoNo(){if(noTouched||editingExisting||savingNo)return;const fy=fyOf($("#f_issue").value);const pfx=`FT/VSR/${fy}/`;
  let mx=0;certs.forEach(c=>{if((c.certNo||"").startsWith(pfx)){const n=parseInt(c.certNo.slice(pfx.length),10);if(n>mx)mx=n}});
  $("#f_no").value=pfx+String(mx+1).padStart(4,"0");updatePreview()}
 let editingExisting=false;
-function resetForm(){graphs=[];renderGraphs();remAuto=true;$("#f_no").readOnly=true;$("#noEdit").textContent="Edit";noTouched=false;editingExisting=false;meta=blankMeta();["f_client","f_job","f_wt","f_wit","f_rem","f_inv"].forEach(i=>$("#"+i).value="");$("#f_cname").value=settingsObj.certName||"";$("#f_cdes").value=settingsObj.certDesig||"";$("#f_issue").value=today();$("#f_date").value=today();$("#f_mc").value="STREL-Q VSR-AF";pre=[{},{},{}];post=[{},{},{}];comps=[{}];compsUI();rowsUI("pre");rowsUI("post");autoNo();$("#genMsg").textContent="";$("#zMsg").textContent="";updatePreview()}
+function resetForm(){graphs=[];photos=[];renderPhotos();renderGraphs();remAuto=true;$("#f_no").readOnly=true;$("#noEdit").textContent="Edit";noTouched=false;editingExisting=false;meta=blankMeta();["f_client","f_job","f_wt","f_wit","f_rem","f_inv"].forEach(i=>$("#"+i).value="");$("#f_cname").value=settingsObj.certName||"";$("#f_cdes").value=settingsObj.certDesig||"";$("#f_issue").value=today();$("#f_date").value=today();$("#f_mc").value="STREL-Q VSR-AF";pre=[{},{},{}];post=[{},{},{}];comps=[{}];compsUI();rowsUI("pre");rowsUI("post");autoNo();$("#genMsg").textContent="";$("#zMsg").textContent="";updatePreview()}
 $("#btnNew").onclick=resetForm;
 
 function collect(){const fv=i=>$("#"+i).value.trim();const cs=comps.filter(r=>r.name||r.mat||r.qty||r.wt).map(r=>({name:r.name||"",mat:r.mat||"",qty:r.qty||"",wt:r.wt||""}));return{certNo:fv("f_no"),issueDate:$("#f_issue").value,client:fv("f_client"),jobNo:fv("f_job"),date:$("#f_date").value,weight:fv("f_wt"),machine:$("#f_mc").value,witness:fv("f_wit"),pre:pre.map(r=>({...r})),post:post.map(r=>({...r})),remarks:$("#f_rem").value.trim(),comps:cs,invoiceNo:fv("f_inv"),cname:fv("f_cname"),cdes:fv("f_cdes")}}
-function load(c){editingExisting=true;noTouched=true;remAuto=!(c.remarks||"").trim();$("#f_no").readOnly=true;$("#noEdit").textContent="Edit";meta={status:c.status||"issued",rev:c.rev||"",baseNo:c.baseNo||"",supersedes:c.supersedes||"",supersededBy:c.supersededBy||"",certifier:c.certifier||null,sigId:c.sigId||"",sent:(c.sent||[]).slice(),log:(c.log||[]).slice(),invoiceNo:c.invoiceNo||"",invoiceDate:c.invoiceDate||"",invoiceId:c.invoiceId||""};$("#f_no").value=c.certNo||"";$("#f_issue").value=c.issueDate||"";$("#f_client").value=c.client||"";$("#f_job").value=c.jobNo||"";$("#f_date").value=c.date||"";$("#f_wt").value=c.weight||"";$("#f_mc").value=c.machine||"STREL-Q VSR-AF";$("#f_wit").value=c.witness||"";$("#f_rem").value=c.remarks||"";$("#f_inv").value=c.invoiceNo||"";$("#f_cname").value=(c.certifier&&c.certifier.name)||settingsObj.certName||"";$("#f_cdes").value=(c.certifier&&c.certifier.desig)||settingsObj.certDesig||"";comps=(c.comps&&c.comps.length?c.comps:[{}]).map(r=>({...r}));compsUI();pre=(c.pre&&c.pre.length?c.pre:[{}]).map(r=>({...r}));post=(c.post&&c.post.length?c.post:[{}]).map(r=>({...r}));rowsUI("pre");rowsUI("post");graphs=(c.graphs||[]).filter(g=>g&&g.id).map(g=>({id:g.id,url:BLOB(g.id),cap:g.cap||""}));renderGraphs();$("#genMsg").textContent="";updatePreview();showTab("gen")}
+function load(c){editingExisting=true;noTouched=true;remAuto=!(c.remarks||"").trim();$("#f_no").readOnly=true;$("#noEdit").textContent="Edit";meta={status:c.status||"issued",rev:c.rev||"",baseNo:c.baseNo||"",supersedes:c.supersedes||"",supersededBy:c.supersededBy||"",certifier:c.certifier||null,sigId:c.sigId||"",sent:(c.sent||[]).slice(),log:(c.log||[]).slice(),invoiceNo:c.invoiceNo||"",invoiceDate:c.invoiceDate||"",invoiceId:c.invoiceId||""};$("#f_no").value=c.certNo||"";$("#f_issue").value=c.issueDate||"";$("#f_client").value=c.client||"";$("#f_job").value=c.jobNo||"";$("#f_date").value=c.date||"";$("#f_wt").value=c.weight||"";$("#f_mc").value=c.machine||"STREL-Q VSR-AF";$("#f_wit").value=c.witness||"";$("#f_rem").value=c.remarks||"";$("#f_inv").value=c.invoiceNo||"";$("#f_cname").value=(c.certifier&&c.certifier.name)||settingsObj.certName||"";$("#f_cdes").value=(c.certifier&&c.certifier.desig)||settingsObj.certDesig||"";comps=(c.comps&&c.comps.length?c.comps:[{}]).map(r=>({...r}));compsUI();pre=(c.pre&&c.pre.length?c.pre:[{}]).map(r=>({...r}));post=(c.post&&c.post.length?c.post:[{}]).map(r=>({...r}));rowsUI("pre");rowsUI("post");graphs=(c.graphs||[]).filter(g=>g&&g.id).map(g=>({id:g.id,url:BLOB(g.id),cap:g.cap||""}));photos=(c.photos||[]).filter(p=>p&&p.id).map(p=>({id:p.id,slot:p.slot,url:BLOB(p.id)}));renderGraphs();renderPhotos();$("#genMsg").textContent="";updatePreview();showTab("gen")}
 
 /* ---- preview ---- */
 const P=id=>document.getElementById(id);
@@ -2750,7 +2764,7 @@ let meta=blankMeta(),settingsObj={},reminders={},comps=[{}],myId="",U=null;
 const MAXC=8;
 const isLocked=()=>meta.status!=="draft";
 const baseOf=no=>String(no||"").replace(/\s+Rev\s+[A-Z]+$/,"");
-const needP2=()=>graphs.length>0||comps.filter(r=>r.name||r.mat||r.qty||r.wt).length>1;
+const needP2=()=>graphs.length>0||photos.length>0||comps.filter(r=>r.name||r.mat||r.qty||r.wt).length>1;
 const nzf=v=>{const m=String(v==null?"":v).replace(/,/g,"").match(/-?\d+(\.\d+)?/);return m?parseFloat(m[0]):0};
 function addLog(act,note){meta.log.push({at:new Date().toISOString(),by:myId||"",act,note:note||""})}
 async function saveDoc(c,patch){const {id,...rest}=c;const nd={...rest,...patch};if(!db){const i=certs.findIndex(x=>x.id===c.id);if(i>=0)certs[i]={id:c.id,...nd};renderReg();return nd}await db.doc("certs/"+c.id).set(nd);return nd}
@@ -2773,7 +2787,7 @@ function extraPreview(d){
  if(cs.length>1){cs.forEach((r,i)=>{const tr=el("tr");[String(i+1),r.name,r.mat,r.qty,r.wt].forEach((v,j)=>tr.append(el("td",{text:v||"",class:j===0?"n":""})));tb.append(tr)});
   const tw=cs.reduce((a,r)=>a+nzf(r.wt),0);if(tw>0){const tr=el("tr");tr.append(el("td",{text:"Total weight",colspan:"4",style:"text-align:right;font-weight:600"}),el("td",{text:String(Math.round(tw*100)/100),style:"font-weight:600"}));tb.append(tr)}}
  P("w_comps").style.display=cs.length>1?"":"none";
- const g=graphs.length>0;setT("w_sub",(cs.length>1&&g)?"COMPONENT DETAILS & VSR GRAPH":cs.length>1?"COMPONENT DETAILS":"VSR GRAPH");
+ const g=graphs.length>0,ph=photos.length>0;setT("w_sub",(cs.length>1&&g)?"COMPONENT DETAILS & VSR GRAPH":cs.length>1?(ph?"COMPONENT DETAILS & JOB PHOTOS":"COMPONENT DETAILS"):(!g&&ph)?"JOB PHOTOS":ph?"VSR GRAPH & JOB PHOTOS":"VSR GRAPH");
  P("cert2").style.display=needP2()?"":"none";
  const dr=meta.status==="draft";P("v_dr").style.display=dr?"":"none";P("w_dr").style.display=dr?"":"none";
  setT("v_sup",meta.supersedes?"Revision "+meta.rev+" — supersedes "+meta.supersedes:"");
@@ -2786,12 +2800,13 @@ function applyStatusUI(){const st=meta.status;if(st==="draft"){$("#f_cname").val
  const ci=meta.certifier;$("#stTxt").textContent=st==="draft"?"Editable. Issue it when it's ready — it is locked once issued.":st==="issued"?"Issued"+(ci&&ci.date?" on "+fmtD(ci.date):"")+(ci&&ci.name?" by "+ci.name:"")+". Locked — reissue as a revision to change.":st==="superseded"?"Superseded by "+(meta.supersededBy||"a newer revision")+". Locked.":"Withdrawn. Locked.";
  $("#fs").disabled=isLocked();if(st==="draft"){const l=$("#zLink");l.textContent=meta.invoiceId?"✓ Linked to Zoho invoice "+(meta.invoiceNo||$("#f_inv").value):"Not linked — required before issuing";l.className="chip "+(meta.invoiceId?"issued":"draft")}
  $("#btnIssue").classList.toggle("hide",st!=="draft");$("#btnIssue").textContent=(curUser&&curUser.role==="admin")?"Issue certificate":"Issue (admin only)";$("#btnIssue").disabled=!(curUser&&curUser.role==="admin");$("#btnSave").classList.toggle("hide",st!=="draft");
- $("#btnRevise").classList.toggle("hide",!(st==="issued"&&editingExisting));$("#btnHist").classList.toggle("hide",!editingExisting);
+ reqBtnUI();$("#btnRevise").classList.toggle("hide",!(st==="issued"&&editingExisting));$("#btnHist").classList.toggle("hide",!editingExisting);
  $("#btnPdf").textContent=st==="draft"?"Save draft & download PDF":"Download PDF"}
 
 /* issue */
 $("#btnIssue").onclick=()=>{if(!curUser||curUser.role!=="admin"){msg("Only an admin can issue a certificate. Save it as a draft and ask the admin to issue it.","err");return}const d=collect();if(!d.client||!d.certNo){msg("Enter the client name first.","err");return}if(!d.invoiceNo||(window.VSR_CONFIG.ZOHO_PROXY&&!meta.invoiceId)){msg("Enter the Zoho Books invoice number before issuing.","err");$("#f_inv").focus();return}askPw(issueFlow)};
 function issueFlow(){const d=collect();
+ if(!navigator.onLine){msg("Issuing needs an internet connection so the certificate number and verification record are safe. Save as a draft for now.","err");return}
  if(!d.certNo||!d.client){msg("Enter the client name first.","err");return}
  if(!d.invoiceNo||(window.VSR_CONFIG.ZOHO_PROXY&&!meta.invoiceId)){msg("Fetch the invoice from Zoho before issuing.","err");return}
  if(!(d.pre.some(r=>r.f||r.a)&&d.post.some(r=>r.f||r.a))){msg("Enter pre- and post-treatment readings before issuing.","err");return}
@@ -2801,13 +2816,24 @@ function issueFlow(){const d=collect();
   meta.status="issued";meta.certifier={name:d.cname,desig:$("#f_cdes").value.trim(),date:today()};meta.sigId=settingsObj.sigId||"";addLog("Issued","Certified by "+d.cname);logAct("Issued certificate",d.certNo+" — "+d.client);
   const r=await saveCert({force:true});if(!r){meta=prev;updatePreview();return}
   if(meta.supersedes)await supersedeOld(meta.supersedes,r.certNo);
-  msg("Issued "+r.certNo+". Filing the PDF in Google Drive…","ok");updatePreview();renderReg();filePdf(r.client||d.client)},"Issue")}
+  msg("Issued "+r.certNo+". Filing the PDF in Google Drive…","ok");updatePreview();renderReg();filePdf(r.client||d.client);setTimeout(()=>syncPortal(r.client||d.client),1500)},"Issue")}
+$("#btnReq").onclick=async()=>{const d=await saveCert();if(!d)return;
+ try{const c=certs.find(x=>x.id===idOf(d.certNo));if(c)await saveDoc(c,{approval:{by:myId||"",at:new Date().toISOString()}});logAct("Approval requested",d.certNo);msg("Sent to the admin for approval: "+d.certNo+". The admin will see it in the pending list.","ok")}catch(e){msg("Could not send: "+((e&&e.message)||e),"err")}};
+function reqBtnUI(){const b=$("#btnReq");if(!b)return;b.classList.toggle("hide",!(curUser&&curUser.role!=="admin"&&meta.status==="draft"))}
+const slugC=n=>String(n||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"client";
+async function syncPortal(client){try{if(!window.DRIVE||!client)return "";
+ const key="portal_"+slugC(client);const list=certs.filter(c=>(c.client||"").trim().toLowerCase()===client.trim().toLowerCase()&&c.status!=="draft").sort((a,b)=>(b.issueDate||"").localeCompare(a.issueDate||""));
+ const obj={client,updated:new Date().toISOString(),certs:list.map(c=>({certNo:c.certNo,issueDate:c.issueDate,status:c.status||"issued",jobNo:c.jobNo||"",v:DRIVE.verifyId(c.id)}))};
+ return await DRIVE.publicFile(key,obj)}catch(e){console.error(e);return ""}}
+async function portalLink(c){try{const f=await syncPortal(c.name);if(!f)throw new Error("Couldn't create the link — are you online?");
+ const url=window.VSR_CONFIG.PUBLIC_BASE+"portal.html?p="+f;let ok=false;try{await navigator.clipboard.writeText(url);ok=true}catch(e){}
+ alert((ok?"Link copied. ":"")+"Client portal link for "+c.name+":\n\n"+url+"\n\nAnyone with this link can see the list of this client's issued certificates and verify each one. Send it only to the client.")}catch(e){alert((e&&e.message)||"Could not create the link.")}}
 async function filePdf(client){window.__toDrive={client};window.__driveLast="";try{await makePdf(false)}catch(e){}finally{window.__toDrive=null}
  msg(window.__driveLast?"Issued and filed in Google Drive: "+window.__driveLast:"Issued. The PDF could not be filed in Drive — use the PDF button in the Register.",window.__driveLast?"ok":"err")}
 async function supersedeOld(oldNo,newNo){const o=certs.find(x=>x.certNo===oldNo);if(!o||o.status==="superseded")return;
  const lg=(o.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Superseded by "+newNo,note:""}]);
- const nd=await saveDoc(o,{status:"superseded",supersededBy:newNo,log:lg});try{if(db)await putDoc("verify/"+o.id,verifyRec({...nd,status:"superseded",supersededBy:newNo}))}catch(e){}}
-async function withdrawCert(c){logAct("Withdrew certificate",c.certNo);const lg=(c.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Withdrawn",note:""}]);const nd=await saveDoc(c,{status:"withdrawn",log:lg});try{if(db)await putDoc("verify/"+c.id,verifyRec({...nd,status:"withdrawn"}))}catch(e){}}
+ const nd=await saveDoc(o,{status:"superseded",supersededBy:newNo,log:lg});setTimeout(()=>syncPortal(o.client),1500);try{if(db)await putDoc("verify/"+o.id,verifyRec({...nd,status:"superseded",supersededBy:newNo}))}catch(e){}}
+async function withdrawCert(c){logAct("Withdrew certificate",c.certNo);const lg=(c.log||[]).concat([{at:new Date().toISOString(),by:myId||"",act:"Withdrawn",note:""}]);const nd=await saveDoc(c,{status:"withdrawn",log:lg});setTimeout(()=>syncPortal(c.client),1500);try{if(db)await putDoc("verify/"+c.id,verifyRec({...nd,status:"withdrawn"}))}catch(e){}}
 
 /* revisions */
 $("#btnRevise").onclick=()=>guard(()=>{const c=certs.find(x=>x.id===idOf($("#f_no").value));if(c)openRevise(c)});
@@ -2942,6 +2968,19 @@ function renderDash(){const box=$("#dashBody");box.textContent="";const A=certs.
 
 /* ---- graphs ---- */
 let graphs=[];const MAXG=4;
+let photos=[],phSlot="before";
+const phLabel=sl=>(sl==="after"?"After":"Before")+" — Job "+($("#f_job").value.trim()||"—");
+$("#phB").onclick=()=>{phSlot="before";$("#phFile").click()};$("#phA").onclick=()=>{phSlot="after";$("#phFile").click()};
+$("#phFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ try{const b=await procImage(f,false);const slot=phSlot;const i=photos.findIndex(p=>p.slot===slot);if(i>=0)photos.splice(i,1);photos.push({slot,blob:b,url:URL.createObjectURL(b)});gmsg("")}catch(err){gmsg("Couldn't read that photo.","err")}
+ renderPhotos()};
+function renderPhotos(){photos.sort((a,b)=>a.slot==="before"?-1:1);
+ const L=$("#phList");L.textContent="";
+ photos.forEach(p=>{const del=el("button",{class:"btn danger sm",type:"button",text:"✕","aria-label":"Remove photo"});del.onclick=()=>{photos=photos.filter(x=>x!==p);renderPhotos()};
+  L.append(el("div",{class:"gi"},el("img",{src:p.url,alt:""}),el("span",{text:phLabel(p.slot)}),el("div",{class:"acts"},del)))});
+ const box=$("#v_photos");box.textContent="";box.style.display=photos.length?"flex":"none";
+ photos.forEach(p=>{const im=el("img",{src:p.url,alt:"Job photo"});im.className="pimg";box.append(el("div",{class:"gbox"},el("div",{class:"gc",text:phLabel(p.slot)}),el("div",{class:"gx"},im)))});
+ updatePreview()}
 function gmsg(t,k){const m=$("#gMsg");m.textContent=t;m.className="msg "+(k||"")}
 async function procImage(file,enh){const bmp=await createImageBitmap(file);const sc=Math.min(1,2200/Math.max(bmp.width,bmp.height));
  const cv=document.createElement("canvas");cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);
@@ -3000,6 +3039,10 @@ async function saveCert(opts){opts=opts||{};
  if(pend.length){let A=null;try{A=await claude.use("assets")}catch(e){}
   if(!A)gmsg("Graphs can't be stored in this view; they're in the PDF for now but won't be saved to the register.","err");
   else for(const g of pend){try{const r=await A.upload(g.blob,{type:"image/jpeg"});g.id=r.id}catch(e){gmsg("A graph couldn't be saved: "+(e&&e.message||e.code||"error"),"err")}}}
+ const pp=photos.filter(p=>!p.id&&p.blob);
+ if(pp.length){let A2=null;try{A2=await claude.use("assets")}catch(e){}
+  for(const p of pp){try{if(!A2)throw new Error("no storage");const r=await A2.upload(p.blob,{type:"image/jpeg"});p.id=r.id}catch(e){gmsg("A job photo couldn't be saved: "+(e&&e.message||"error"),"err")}}}
+ d.photos=photos.filter(p=>p.id).map(p=>({id:p.id,slot:p.slot}));
  d.graphs=graphs.filter(g=>g.id).map(g=>({id:g.id,cap:g.cap||""}));
  if(!editingExisting&&!meta.log.length)addLog("Created",meta.supersedes?"Revision "+meta.rev+" of "+meta.supersedes:"");
  meta.invoiceNo=d.invoiceNo;
@@ -3026,8 +3069,9 @@ async function makePdf(save){
    const host=el("div",{style:"position:fixed;left:-10000px;top:0;width:794px;height:1123px"});host.append(clone);document.body.append(host);
    for(const im of clone.querySelectorAll("img.sig[src]")){try{im.src=await urlToData(im.getAttribute("src"))}catch(e){im.remove()}}
    const imgs=[...clone.querySelectorAll("img.gimg")];for(let i=0;i<imgs.length;i++){imgs[i].src=await toDataUrl(graphs[i]);await new Promise(r=>{if(imgs[i].complete)r();else imgs[i].onload=imgs[i].onerror=r})}
+   const pim=[...clone.querySelectorAll("img.pimg")];for(let i=0;i<pim.length;i++){pim[i].src=await toDataUrl(photos[i]);await new Promise(r=>{if(pim[i].complete)r();else pim[i].onload=pim[i].onerror=r})}
    try{return await withTimeout(html2canvas(clone,{scale:3,backgroundColor:"#ffffff",useCORS:true,width:794,height:1123}),45000,"Rendering the certificate took too long. Try again, or remove very large graph images.")}finally{host.remove()}};
-  const pdf=new jspdf.jsPDF({unit:"pt",format:"a4",compress:true});
+  const pdf=(()=>{const o={unit:"pt",format:"a4",compress:true};try{const r=new Uint8Array(12);crypto.getRandomValues(r);return new jspdf.jsPDF({...o,encryption:{userPermissions:["print"],ownerPassword:[...r].map(x=>x.toString(16)).join("")}})}catch(e){return new jspdf.jsPDF(o)}})();
   pdf.addImage((await snap($("#cert"))).toDataURL("image/jpeg",.93),"JPEG",0,0,595.28,841.89,undefined,"FAST");
   if(needP2()){pdf.addPage();pdf.addImage((await snap($("#cert2"))).toDataURL("image/jpeg",.93),"JPEG",0,0,595.28,841.89,undefined,"FAST")}
   pdf.setProperties({title:"VSR Certificate "+d.certNo,author:"FlexTool Equipment Pvt Ltd"});
@@ -3044,9 +3088,14 @@ const _rd2=renderDash;renderDash=function(){_rd2();try{const latest={};calib.for
 /* ---- admin: drafts awaiting issue ---- */
 const _rd=renderDash;renderDash=function(){_rd();try{const box=$("#dashBody"),dr=certs.filter(c=>c.status==="draft");if(!dr.length)return;
  const card=el("div",{class:"card",style:"margin-top:14px"},el("h3",{text:"Drafts awaiting issue ("+dr.length+")",style:"margin:0 0 8px"}));
- dr.slice(0,30).forEach(c=>{const b=el("button",{class:"btn ghost sm",type:"button",text:"Open"});b.onclick=()=>{load(c);showTab("gen")};
-  const lg=(c.log||[]);const by=lg.length?lg[0].by:"";card.append(el("div",{style:"display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"},el("b",{text:c.certNo}),el("span",{text:c.client||"",style:"flex:1;min-width:120px"}),el("span",{class:"tag",text:by?"by "+by:"draft"}),b))});
+ dr.sort((a,b)=>(b.approval?1:0)-(a.approval?1:0)).slice(0,30).forEach(c=>{const b=el("button",{class:"btn ghost sm",type:"button",text:"Open"});b.onclick=()=>{load(c);showTab("gen")};
+  const lg=(c.log||[]);const by=lg.length?lg[0].by:"";card.append(el("div",{style:"display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"},el("b",{text:c.certNo}),el("span",{text:c.client||"",style:"flex:1;min-width:120px"}),el("span",{class:"tag",text:c.approval?"✔ approval requested by "+(c.approval.by||by):by?"by "+by:"draft"}),b))});
  box.append(card)}catch(e){console.error(e)}};
+/* ---- offline queue status ---- */
+function syncUI(){const n=window.DRIVE&&DRIVE.queued?DRIVE.queued():0;const b=$("#syncBar");if(!b)return;const off=!navigator.onLine;
+ b.style.display=(off||n)?"block":"none";b.className="msg "+(off?"err":"ok");b.textContent=off?("Offline — you can keep saving drafts; "+(n?n+" change(s) waiting to sync. ":"")+"Issuing needs internet."):(n+" change(s) syncing to Google Drive…")}
+window.addEventListener("online",syncUI);window.addEventListener("offline",syncUI);window.addEventListener("drive-queue",syncUI);
+window.addEventListener("drive-conflict",e=>{msg("Another person saved the same certificate number while you were offline. Your draft was kept as "+e.detail+" — please check it in the Register.","err")});
 /* ---- init ---- */
 rowsUI("pre");rowsUI("post");renderGraphs();$("#f_issue").value=today();$("#f_date").value=today();autoNo();renderClients();renderReg();updatePreview();
 setTimeout(fit,50);if(document.fonts)document.fonts.ready.then(fit);

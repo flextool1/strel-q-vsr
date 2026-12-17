@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your VSR Certificates — FlexTool Equipment Pvt Ltd</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f3f6f8;color:#1f2933}
+header{background:#015778;color:#fff;padding:16px 20px;font-weight:700;letter-spacing:.04em}
+main{max-width:640px;margin:24px auto;padding:0 14px}.card{background:#fff;border:1px solid #dbe3e8;border-radius:12px;padding:20px}
+h2{margin:0 0 4px}p{color:#5b6770;margin:4px 0}.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid #e5ebef;flex-wrap:wrap}
+.row:last-child{border-bottom:0}a.b{background:#015778;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:14px}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#e6f4ec;color:#1a7f4b}.tag.x{background:#fdecea;color:#b3261e}.tag.s{background:#fff4d6;color:#9a6a00}
+footer{text-align:center;color:#6b7780;font-size:12px;padding:20px}</style></head><body>
+<header>FlexTool Equipment Pvt Ltd — VSR Certificates</header>
+<main><div class="card" id="box">Loading…</div></main>
+<footer>Records are issued and maintained by FlexTool Equipment Pvt Ltd · flextool.co</footer>
+<script>
+function T(t,c,tag){var e=document.createElement(tag||'div');e.textContent=t;if(c)e.className=c;return e}
+function fd(s){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?m[3]+'-'+m[2]+'-'+m[1]:(s||'—')}
+(function(){var id=(new URLSearchParams(location.search).get('p')||'').replace(/[^A-Za-z0-9_-]/g,''),box=document.getElementById('box');
+function fail(t){box.textContent='';box.append(T(t,'','h2'),T('Please contact FlexTool Equipment Pvt Ltd.','','p'))}
+if(!id)return fail('No link specified');
+fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media&key=AIzaSyBQtd6f_zxulf3b6_VFj36J0doyjc0syVs').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(p){
+ box.textContent='';box.append(T(p.client,'','h2'),T('Issued VSR process certificates. Tap Verify to check any certificate against the FlexTool register.','','p'));
+ if(!p.certs||!p.certs.length){box.append(T('No certificates issued yet.','','p'));return}
+ p.certs.forEach(function(c){var r=T('','row'),l=T('');l.append(T(c.certNo,'','b'),T('Issued '+fd(c.issueDate)+(c.jobNo?' · Job '+c.jobNo:''),'','p'));
+  var st=c.status==='withdrawn'?'Withdrawn':c.status==='superseded'?'Superseded':'Valid';var tg=T(st,'tag '+(c.status==='withdrawn'?'x':c.status==='superseded'?'s':''));
+  r.append(l,tg);if(c.v){var a=document.createElement('a');a.className='b';a.href='verify.html?v='+encodeURIComponent(c.v);a.textContent='Verify';r.append(a)}box.append(r)})
+}).catch(function(){fail('Could not load your certificates')})})();
+</script></body></html>

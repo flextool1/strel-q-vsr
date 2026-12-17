@@ -27,9 +27,10 @@ function askToken(prompt){return new Promise((res,rej)=>{
 async function signIn(){await gsi();tc=tc||google.accounts.oauth2.initTokenClient({client_id:CFG.CLIENT_ID,scope:SCOPE,callback:()=>{}});
   await askToken("select_account");
   const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+token}});const u=await r.json();email=(u.email||"").toLowerCase();return email}
-async function auth(){if(token&&Date.now()<tokenExp)return token;if(!tc)throw new Error("Not signed in to Google.");
+const offErr=()=>Object.assign(new Error("You're offline."),{offline:true});
+async function auth(){if(token&&Date.now()<tokenExp)return token;if(!tc)throw new Error("Not signed in to Google.");if(!navigator.onLine)throw offErr();
   try{return await askToken("")}catch(e){window.dispatchEvent(new Event("drive-expired"));throw new Error("Your Google session expired. Sign in again.")}}
-async function api(path,opt){opt=opt||{};const t=await auth();const r=await fetch(path.startsWith("http")?path:API+path,{...opt,headers:{Authorization:"Bearer "+t,...(opt.headers||{})}});
+async function api(path,opt){opt=opt||{};const t=await auth();let r;try{r=await fetch(path.startsWith("http")?path:API+path,{...opt,headers:{Authorization:"Bearer "+t,...(opt.headers||{})}})}catch(e){throw offErr()}
   if(!r.ok){let tx="";try{tx=await r.text()}catch(e){}throw new Error("Drive error "+r.status+(tx?": "+tx.slice(0,160):""))}return r}
 async function list(query,fields){const out=[];let pt="";do{const r=await api("files?supportsAllDrives=true&includeItemsFromAllDrives=true&pageSize=200&fields=nextPageToken,files("+(fields||"id,name,appProperties")+")&q="+encodeURIComponent(query)+(pt?"&pageToken="+pt:""));const j=await r.json();out.push(...(j.files||[]));pt=j.nextPageToken||""}while(pt);return out}
 async function mkFolder(name,parent){const r=await api("files?supportsAllDrives=true&fields=id",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,mimeType:FOLDER,...(parent?{parents:[parent]}:{})})});return(await r.json()).id}
@@ -80,13 +81,29 @@ async function verifyFile(certId,obj){
   return fid}
 const verifyId=certId=>{const m=cols.verifymap&&cols.verifymap.data[certId];return m?m.fid:""};
 
+/* ---- offline queue (drafts only; issuing needs a connection) ---- */
+const QK="vsr_offline_q";
+const qget=()=>{try{return JSON.parse(localStorage.getItem(QK)||"[]")}catch(e){return[]}};
+const qset=a=>{try{localStorage.setItem(QK,JSON.stringify(a))}catch(e){}window.dispatchEvent(new Event("drive-queue"))};
+function enqueue(col,id,obj,del){const q=qget();const exist=cols[col]&&cols[col].data[id]!==undefined;q.push({col,id,obj:obj||null,del:!!del,isNew:!exist,at:Date.now()});qset(q);
+  if(cols[col]){if(del)delete cols[col].data[id];else cols[col].data[id]=obj;notify(col)}}
+let flushing=false;
+async function flush(){if(flushing||!navigator.onLine||!token&&!tc)return;const q=qget();if(!q.length)return;flushing=true;
+  try{while(q.length){const op=q[0];let id=op.id,obj=op.obj;
+    await writeCol(op.col,d=>{if(op.del){delete d[id];return}
+      if(op.isNew&&d[id]!==undefined&&JSON.stringify((d[id].log||[])[0]||{})!==JSON.stringify(((obj&&obj.log)||[])[0]||{})){const nid=id+"-offline-"+Math.random().toString(36).slice(2,5);obj={...obj,certNo:(obj.certNo||"")+"-OFFLINE"};window.dispatchEvent(new CustomEvent("drive-conflict",{detail:obj.certNo}));id=nid}
+      d[id]=obj});
+    q.shift();qset(q)}}catch(e){/* try again later */}finally{flushing=false}}
+window.addEventListener("online",()=>setTimeout(flush,800));setInterval(flush,30000);
 const db={
   collection:name=>({onSnapshot:(cb,err)=>watch(name,cb,err)}),
   doc:path=>{const i=path.indexOf("/"),col=path.slice(0,i),id=path.slice(i+1);
     return{
       set:async obj=>{if(col==="verify"){await verifyFile(id,obj);return}
-        const clean=JSON.parse(JSON.stringify(obj));await writeCol(col,d=>{d[id]=clean})},
-      delete:async()=>{if(col==="verify")return;await writeCol(col,d=>{delete d[id]})},
+        const clean=JSON.parse(JSON.stringify(obj));
+        if(!navigator.onLine){enqueue(col,id,clean,false);return}
+        try{await writeCol(col,d=>{d[id]=clean})}catch(e){if(e&&e.offline){enqueue(col,id,clean,false);return}throw e}},
+      delete:async()=>{if(col==="verify")return;if(!navigator.onLine){enqueue(col,id,null,true);return}try{await writeCol(col,d=>{delete d[id]})}catch(e){if(e&&e.offline){enqueue(col,id,null,true);return}throw e}},
       get:async()=>{if(col==="verify"){const f=verifyId(id);if(!f)return{exists:false,data:()=>null};const r=await api("files/"+f+"?alt=media&supportsAllDrives=true");return{exists:true,data:()=>r.json()}}
         await loadCol(col);const v=cols[col].data[id];return{exists:v!==undefined,data:()=>v}},
       onSnapshot:(cb,err)=>watch(col,s=>{const x=s.docs.find(d=>d.id===id);cb({exists:!!x,data:()=>x?x.data():undefined})},err)}}
@@ -100,7 +117,7 @@ function blobReady(id){if(blobCache[id])return Promise.resolve(blobCache[id]);
     document.querySelectorAll('img[src*="#bid:'+id+'"]').forEach(i=>i.src=u);return u})())}
 window.BLOB=id=>{if(blobCache[id])return blobCache[id];blobReady(id).catch(()=>{});return PH+"#bid:"+id};
 window.blobReady=blobReady;
-const assets={upload:async(blob,o)=>{const af=await folder("Assets",root,true);const ext=(o&&o.type||"").includes("png")?"png":"jpg";
+const assets={upload:async(blob,o)=>{if(!navigator.onLine)throw new Error("offline — graphs and photos upload when you save again online");const af=await folder("Assets",root,true);const ext=(o&&o.type||"").includes("png")?"png":"jpg";
   const r=await multipart({name:"img_"+Date.now()+"."+ext,parents:[af]},blob);blobCache[r.id]=URL.createObjectURL(blob);return{id:r.id}}};
 
 /* ---- downloads: normal browser download, or filing into Drive client folders ---- */
@@ -118,5 +135,5 @@ const mcp=CFG.ZOHO_PROXY?{server:name=>new Proxy({},{get:(_,tool)=>async input=>
 async function backup(name,text){const bf=await folder("Backups",root,true);await multipart({name,parents:[bf]},new Blob([text],{type:"application/json"}));return name}
 
 window.claude={use:async n=>({db,assets,downloads,user:{me:async()=>({id:email})},mcp})[n]||null,hot:null};
-window.DRIVE={signIn,setup,isAdminGoogle,email:()=>email,db,verifyId,fileToDrive,backup,cfg:CFG};
+window.DRIVE={publicFile:verifyFile,queued:()=>qget().length,flush,signIn,setup,isAdminGoogle,email:()=>email,db,verifyId,fileToDrive,backup,cfg:CFG};
 })();
